@@ -6,11 +6,27 @@ struct SessionsView: View {
 
     var body: some View {
         let sessions = model.recentSessions
-        List(sessions) { session in
-            SessionRow(model: model, session: session) { deleting = session }
+        Form {
+            if model.thisWeek >= 1 {
+                Section("This week") {
+                    ForEach(model.thisWeekBySubject, id: \.subject.id) { item in
+                        LabeledContent(item.subject.name) {
+                            Text(DurationFormat.short(item.duration)).monospacedDigit()
+                        }
+                    }
+                }
+            }
+            if !sessions.isEmpty {
+                Section("Last 7 days") {
+                    ForEach(sessions) { session in
+                        SessionRow(model: model, session: session) { deleting = session }
+                    }
+                }
+            }
         }
+        .formStyle(.grouped)
         .overlay {
-            if sessions.isEmpty {
+            if sessions.isEmpty, model.thisWeek < 1 {
                 ContentUnavailableView(
                     "No sessions yet", systemImage: "timer",
                     description: Text("Finished sessions from the last 7 days appear here."))
@@ -38,8 +54,7 @@ private struct SessionRow: View {
     var body: some View {
         HStack {
             Text(session.start, format: .dateTime.weekday().month().day().hour().minute())
-                .foregroundStyle(.secondary)
-                .frame(width: 160, alignment: .leading)
+            Spacer()
 
             Picker("Subject", selection: Binding(
                 get: { session.subjectID },
@@ -50,8 +65,13 @@ private struct SessionRow: View {
                 }
             }
             .labelsHidden()
+            .buttonStyle(.borderless)
+            .fixedSize()
 
-            Button(DurationFormat.short(session.duration)) { editing = true }
+            Button { editing = true } label: {
+                Text(DurationFormat.short(session.duration)).frame(width: 60, alignment: .trailing)
+            }
+                .buttonStyle(.borderless)
                 .monospacedDigit()
                 .help("Change duration")
                 .popover(isPresented: $editing) {
@@ -62,7 +82,6 @@ private struct SessionRow: View {
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
         }
-        .padding(.vertical, 4)
     }
 }
 
