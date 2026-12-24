@@ -11,6 +11,7 @@ struct SettingsView: View {
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
     @State private var newSubject = ""
+    @State private var needsFocusCleared = false
 
     var body: some View {
         Form {
@@ -64,7 +65,24 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 420, height: 640)
-        .onAppear { launchAtLogin = SMAppService.mainApp.status == .enabled }
+        .onAppear {
+            launchAtLogin = SMAppService.mainApp.status == .enabled
+            needsFocusCleared = true
+            clearInitialFocus()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+            clearInitialFocus()
+        }
+    }
+
+    // macOS focuses the first text field on open, so stray typing would rename a subject.
+    // The window may not be key yet when the view appears, so this also runs once it is.
+    private func clearInitialFocus() {
+        DispatchQueue.main.async {
+            guard needsFocusCleared, let window = NSApp.keyWindow, window.title == "Grain Settings" else { return }
+            window.makeFirstResponder(nil)
+            needsFocusCleared = false
+        }
     }
 
     private func add() {
