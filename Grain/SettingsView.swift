@@ -78,13 +78,21 @@ private struct ViewStyleOption: View {
     let isSelected: Bool
     let select: () -> Void
 
+    private var thumbnailWidth: CGFloat {
+        switch style {
+        case .glass: 96
+        case .classic: 104
+        case .compact: 108
+        }
+    }
+
     var body: some View {
         Button(action: select) {
             VStack(spacing: 8) {
                 Image("View\(style.rawValue)")
                     .resizable()
                     .scaledToFit()
-                    .frame(width: style == .classic ? 104 : 96)
+                    .frame(width: thumbnailWidth)
                     .padding(3)
                     .overlay {
                         RoundedRectangle(cornerRadius: 10)
