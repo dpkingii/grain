@@ -70,7 +70,7 @@ struct TimerTests {
         #expect(m.elapsed == 0)
         h.pass(40); m.pause()
         #expect(m.elapsed == 40)
-        #expect(m.recentSessions.map(\.duration) == [60])
+        #expect(m.finishedSessions.map(\.duration) == [60])
         m.selectSubject(m.data.subjects[0].id)
         #expect(m.state == .paused)
         #expect(m.elapsed == 0)
@@ -225,12 +225,12 @@ struct EditingTests {
         let m = h.model()
         m.start(); h.pass(600); m.pause(); h.pass(100)
         m.resume(); h.pass(600); m.finish()
-        let id = m.recentSessions[0].id
+        let id = m.finishedSessions[0].id
         m.setDuration(900, of: id)
-        #expect(m.recentSessions[0].duration == 900)
+        #expect(m.finishedSessions[0].duration == 900)
         #expect(m.data.intervals.count == 2)
         m.setDuration(300, of: id)
-        #expect(m.recentSessions[0].duration == 300)
+        #expect(m.finishedSessions[0].duration == 300)
         #expect(m.data.intervals.count == 1)
         #expect(m.today == 300)
     }
@@ -239,26 +239,69 @@ struct EditingTests {
         let m = h.model()
         h.session(m, 600); h.pass(120); h.session(m, 60)
         h.pass(30); m.tick(idleSeconds: 0)
-        let first = m.recentSessions[1], second = m.recentSessions[0]
+        let first = m.finishedSessions[1], second = m.finishedSessions[0]
         m.setDuration(9999, of: first.id)
         m.setDuration(9999, of: second.id)
-        #expect(m.recentSessions.map(\.duration) == [90, 720])
+        #expect(m.finishedSessions.map(\.duration) == [90, 720])
     }
 
     @Test func deletingAndMovingUpdatesTotals() {
         let m = h.model()
         m.addSubject("Algorithms")
         h.session(m, 600); h.session(m, 60)
-        m.deleteSession(m.recentSessions[1].id)
+        m.deleteSession(m.finishedSessions[1].id)
         #expect(m.today == 60)
-        m.setSubject(m.data.subjects[1].id, of: m.recentSessions[0].id)
+        m.setSubject(m.data.subjects[1].id, of: m.finishedSessions[0].id)
         #expect(m.thisWeekBySubject.map(\.subject.name) == ["Algorithms"])
     }
 
-    @Test func listCoversSevenDays() {
+    @Test func olderSessionsCanBeEdited() {
         let m = h.model()
-        h.session(m, 60); h.pass(8 * 24 * 3600); h.session(m, 30)
-        #expect(m.recentSessions.map(\.duration) == [30])
+        h.session(m, 60); h.pass(30 * 24 * 3600); h.session(m, 30)
+        let old = m.finishedSessions[1]
+        m.setDuration(20, of: old.id)
+        #expect(m.finishedSessions.map(\.duration) == [30, 20])
+    }
+}
+
+struct HistoryTests {
+    let h = Harness()
+
+    func date(_ day: Int, _ hour: Int) -> Date {
+        h.calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour))!
+    }
+
+    @Test func weeksShowTheirOwnTotalsAndSessions() {
+        let m = h.model()
+        m.addSubject("Algorithms")
+        h.now = date(15, 9); h.session(m, 600)
+        h.now = date(22, 9); h.session(m, 60)
+        m.selectSubject(m.data.subjects[1].id); h.session(m, 120)
+        #expect(m.week(0).start == date(20, 0))
+        #expect(m.total(in: m.week(0)) == 180)
+        #expect(m.total(in: m.week(-1)) == 600)
+        #expect(m.totalsBySubject(in: m.week(0)).map(\.duration) == [60, 120])
+        #expect(m.sessions(startingIn: m.week(0)).map(\.duration) == [120, 60])
+        #expect(m.sessions(startingIn: m.week(-1)).map(\.duration) == [600])
+        #expect(m.hasHistory(before: m.week(0).start))
+        #expect(!m.hasHistory(before: m.week(-1).start))
+    }
+
+    @Test func daysSplitAtMidnight() {
+        let m = h.model()
+        h.now = date(21, 23); h.session(m, 2 * 3600)
+        #expect(m.days(in: m.week(0)).map { m.total(in: $0) } == [0, 3600, 3600, 0, 0, 0, 0])
+    }
+
+    @Test func daysFollowClockChanges() {
+        var calendar = h.calendar
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        h.now = calendar.date(from: DateComponents(year: 2026, month: 3, day: 10, hour: 12))!
+        let m = TimerModel(
+            store: SessionStore(url: h.url), clock: { h.now }, idleLimit: { 300 }, calendar: calendar)
+        let days = m.days(in: m.week(0))
+        #expect(days[0].duration == 23 * 3600)
+        #expect(days.last?.end == m.week(0).end)
     }
 }
 

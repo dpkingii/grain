@@ -5,7 +5,7 @@ struct SessionsView: View {
     @State private var deleting: SessionSummary?
 
     var body: some View {
-        let sessions = model.recentSessions
+        let sessions = model.finishedSessions.filter { $0.end > model.now.addingTimeInterval(-7 * 24 * 3600) }
         Form {
             if model.thisWeek >= 1 {
                 Section("This week") {

@@ -196,17 +196,36 @@ final class TimerModel {
 
     var today: TimeInterval { total(in: calendar.dateInterval(of: .day, for: now)!) }
 
-    var thisWeek: TimeInterval { total(in: calendar.dateInterval(of: .weekOfYear, for: now)!) }
+    var thisWeek: TimeInterval { total(in: week(0)) }
 
     var thisWeekBySubject: [(subject: Subject, duration: TimeInterval)] {
-        let week = calendar.dateInterval(of: .weekOfYear, for: now)!
-        return data.subjects
-            .map { ($0, total(in: week, subjectID: $0.id)) }
-            .filter { $0.1 >= 1 }
-            .sorted { $0.1 > $1.1 }
+        totalsBySubject(in: week(0)).sorted { $0.duration > $1.duration }
     }
 
-    private func total(in range: DateInterval, subjectID: UUID? = nil) -> TimeInterval {
+    /// The calendar week `offset` weeks from now: 0 is this week, -1 is last week.
+    func week(_ offset: Int) -> DateInterval {
+        let date = calendar.date(byAdding: .weekOfYear, value: offset, to: now)!
+        return calendar.dateInterval(of: .weekOfYear, for: date)!
+    }
+
+    func days(in week: DateInterval) -> [DateInterval] {
+        (0..<7).map { day in
+            calendar.dateInterval(of: .day, for: calendar.date(byAdding: .day, value: day, to: week.start)!)!
+        }
+    }
+
+    func hasHistory(before date: Date) -> Bool {
+        data.intervals.contains { $0.start < date }
+    }
+
+    /// In the order subjects were added, so colors and stacking stay the same from day to day.
+    func totalsBySubject(in range: DateInterval) -> [(subject: Subject, duration: TimeInterval)] {
+        data.subjects
+            .map { ($0, total(in: range, subjectID: $0.id)) }
+            .filter { $0.1 >= 1 }
+    }
+
+    func total(in range: DateInterval, subjectID: UUID? = nil) -> TimeInterval {
         data.intervals.reduce(0) { sum, interval in
             guard subjectID == nil || interval.subjectID == subjectID else { return sum }
             let start = max(interval.start, range.start)
@@ -217,9 +236,8 @@ final class TimerModel {
 
     // MARK: Finished sessions
 
-    var recentSessions: [SessionSummary] {
-        let cutoff = now.addingTimeInterval(-7 * 24 * 3600)
-        return Dictionary(grouping: data.intervals, by: \.sessionID)
+    var finishedSessions: [SessionSummary] {
+        Dictionary(grouping: data.intervals, by: \.sessionID)
             .filter { $0.key != data.currentSession?.id }
             .map { id, intervals in
                 SessionSummary(
@@ -229,8 +247,11 @@ final class TimerModel {
                     end: intervals.map { $0.end ?? now }.max()!,
                     duration: intervals.reduce(0) { $0 + length($1) })
             }
-            .filter { $0.end > cutoff }
             .sorted { $0.start > $1.start }
+    }
+
+    func sessions(startingIn range: DateInterval) -> [SessionSummary] {
+        finishedSessions.filter { $0.start >= range.start && $0.start < range.end }
     }
 
     func maxDuration(of session: SessionSummary) -> TimeInterval {
@@ -242,7 +263,7 @@ final class TimerModel {
     }
 
     func setDuration(_ duration: TimeInterval, of id: UUID) {
-        guard duration > 0, let session = recentSessions.first(where: { $0.id == id }) else { return }
+        guard duration > 0, let session = finishedSessions.first(where: { $0.id == id }) else { return }
         var remaining = min(duration, maxDuration(of: session))
         let intervals = data.intervals.filter { $0.sessionID == id }.sorted { $0.start < $1.start }
         var kept: [Interval] = []
