@@ -12,7 +12,14 @@ enum TotalsDisplay: String, CaseIterable {
     case nothing = "Nothing"
 }
 
+enum ViewStyle: String, CaseIterable {
+    case glass = "Glass"
+    case classic = "Classic"
+    case compact = "Compact"
+}
+
 enum Preferences {
+    static let viewStyleKey = "viewStyle"
     static let totalsKey = "totalsDisplay"
     static let idleLimitKey = "idleLimitMinutes"
     static let defaultIdleLimit = 5

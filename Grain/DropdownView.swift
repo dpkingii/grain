@@ -3,11 +3,18 @@ import SwiftUI
 struct DropdownView: View {
     let model: TimerModel
     @Environment(\.openWindow) private var openWindow
+    @AppStorage(Preferences.viewStyleKey) private var viewStyle = ViewStyle.glass
 
     var body: some View {
-        GlassView(model: model, open: open)
-            .font(.system(size: 13))
-            .preferredColorScheme(.dark)
+        Group {
+            switch viewStyle {
+            case .glass: GlassView(model: model, open: open)
+            case .classic: ClassicView(model: model, open: open)
+            case .compact: CompactView(model: model, open: open)
+            }
+        }
+        .font(.system(size: 13))
+        .preferredColorScheme(.dark)
     }
 
     private func open(_ id: String) {

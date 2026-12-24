@@ -5,6 +5,7 @@ import SwiftUI
 struct SettingsView: View {
     let model: TimerModel
     @AppStorage(Preferences.idleLimitKey) private var idleLimit = Preferences.defaultIdleLimit
+    @AppStorage(Preferences.viewStyleKey) private var viewStyle = ViewStyle.glass
     @AppStorage(Preferences.totalsKey) private var totalsDisplay = TotalsDisplay.today
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
@@ -15,8 +16,13 @@ struct SettingsView: View {
             Section {
                 KeyboardShortcuts.Recorder("Start or pause", name: .toggleTimer)
                 Stepper("Pause after \(idleLimit) min without input", value: $idleLimit, in: 1...60)
-                Picker("Total below timer", selection: $totalsDisplay) {
-                    ForEach(TotalsDisplay.allCases, id: \.self) { Text($0.rawValue) }
+                Picker("View", selection: $viewStyle) {
+                    ForEach(ViewStyle.allCases, id: \.self) { Text($0.rawValue) }
+                }
+                if viewStyle != .classic {
+                    Picker("Total below timer", selection: $totalsDisplay) {
+                        ForEach(TotalsDisplay.allCases, id: \.self) { Text($0.rawValue) }
+                    }
                 }
                 Toggle("Launch at login", isOn: Binding(get: { launchAtLogin }, set: { setLaunchAtLogin($0) }))
                 if let loginError {
