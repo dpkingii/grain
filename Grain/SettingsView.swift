@@ -6,6 +6,7 @@ struct SettingsView: View {
     let model: TimerModel
     @AppStorage(Preferences.idleLimitKey) private var idleLimit = Preferences.defaultIdleLimit
     @AppStorage(Preferences.viewStyleKey) private var viewStyle = ViewStyle.glass
+    @AppStorage(Preferences.dotColorKey) private var dotColor = DotColor.orange
     @AppStorage(Preferences.totalsKey) private var totalsDisplay = TotalsDisplay.today
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
@@ -31,6 +32,19 @@ struct SettingsView: View {
                         ForEach(TotalsDisplay.allCases, id: \.self) { Text($0.rawValue) }
                     }
                 }
+                HStack(spacing: 10) {
+                    Text("Dot color")
+                    Spacer()
+                    ForEach(DotColor.presets, id: \.self) { color in
+                        DotColorOption(color: color, isSelected: dotColor == color) { dotColor = color }
+                    }
+                    ColorPicker("Custom dot color", selection: Binding(
+                        get: { Color(nsColor: dotColor.nsColor) },
+                        set: { dotColor = DotColor(custom: NSColor($0)) }
+                    ), supportsOpacity: false)
+                    .labelsHidden()
+                    .help("Custom color")
+                }
                 Toggle("Launch at login", isOn: Binding(get: { launchAtLogin }, set: { setLaunchAtLogin($0) }))
                 if let loginError {
                     Text(loginError).font(.caption).foregroundStyle(.orange)
@@ -49,7 +63,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 420, height: 600)
+        .frame(width: 420, height: 640)
         .onAppear { launchAtLogin = SMAppService.mainApp.status == .enabled }
     }
 
@@ -106,6 +120,28 @@ private struct ViewStyleOption: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(style.rawValue)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+private struct DotColorOption: View {
+    let color: DotColor
+    let isSelected: Bool
+    let select: () -> Void
+
+    var body: some View {
+        Button(action: select) {
+            Circle()
+                .fill(Color(nsColor: color.nsColor))
+                .frame(width: 16, height: 16)
+                .overlay {
+                    if isSelected { Circle().fill(.black.opacity(0.65)).frame(width: 6, height: 6) }
+                }
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .help(color.rawValue)
+        .accessibilityLabel(color.rawValue)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

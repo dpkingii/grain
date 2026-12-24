@@ -19,6 +19,7 @@ enum ViewStyle: String, CaseIterable {
 }
 
 enum Preferences {
+    static let dotColorKey = "dotColor"
     static let viewStyleKey = "viewStyle"
     static let totalsKey = "totalsDisplay"
     static let idleLimitKey = "idleLimitMinutes"
