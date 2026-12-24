@@ -1,0 +1,286 @@
+import Foundation
+import Testing
+
+final class Harness {
+    var now: Date
+    var limit: TimeInterval = 300
+    let folder = FileManager.default.temporaryDirectory.appending(path: "grain-\(UUID().uuidString)")
+    let calendar: Calendar
+    var url: URL { folder.appending(path: "data.json") }
+
+    init() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        self.calendar = calendar
+        now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 23, hour: 12))!
+    }
+
+    func model() -> TimerModel {
+        TimerModel(
+            store: SessionStore(url: url), clock: { self.now },
+            idleLimit: { self.limit }, calendar: calendar)
+    }
+
+    func pass(_ seconds: TimeInterval) { now += seconds }
+
+    func session(_ model: TimerModel, _ seconds: TimeInterval) {
+        model.start()
+        pass(seconds)
+        model.finish()
+    }
+}
+
+struct TimerTests {
+    let h = Harness()
+
+    @Test func pausedTimeIsNotCounted() {
+        let m = h.model()
+        m.toggle(); h.pass(60)
+        m.toggle(); h.pass(500)
+        #expect(m.state == .paused)
+        m.toggle(); h.pass(30)
+        m.pause()
+        #expect(m.elapsed == 90)
+        m.finish()
+        #expect(m.state == .none)
+        #expect(m.today == 90)
+    }
+
+    @Test func midnightSplitsTotals() {
+        let m = h.model()
+        h.now = h.calendar.date(from: DateComponents(year: 2026, month: 12, day: 23, hour: 23, minute: 50))!
+        h.session(m, 30 * 60)
+        #expect(m.today == 20 * 60)
+        #expect(m.thisWeek == 30 * 60)
+    }
+
+    @Test func changingSubjectStartsNewSession() {
+        let m = h.model()
+        m.addSubject("Algorithms")
+        let algorithms = m.data.subjects[1].id
+        m.start(); h.pass(60)
+        m.selectSubject(algorithms)
+        #expect(m.state == .running)
+        #expect(m.elapsed == 0)
+        h.pass(40); m.pause()
+        #expect(m.elapsed == 40)
+        #expect(m.recentSessions.map(\.duration) == [60])
+        m.selectSubject(m.data.subjects[0].id)
+        #expect(m.state == .paused)
+        #expect(m.elapsed == 0)
+        #expect(m.thisWeekBySubject.map(\.duration) == [60, 40])
+    }
+}
+
+struct StoreTests {
+    let h = Harness()
+
+    @Test func crashKeepsTimeUpToLastSave() {
+        let m = h.model()
+        m.start()
+        for _ in 0..<45 { h.pass(1); m.tick(idleSeconds: 0) }
+        h.pass(4000)
+        let relaunched = h.model()
+        #expect(relaunched.state == .paused)
+        #expect(relaunched.elapsed == 30)
+    }
+
+    @Test func pausedSessionSurvivesRelaunch() {
+        let m = h.model()
+        m.start(); h.pass(75); m.pause()
+        let relaunched = h.model()
+        #expect(relaunched.state == .paused)
+        #expect(relaunched.elapsed == 75)
+    }
+
+    @Test func unreadableFileIsBackedUp() throws {
+        try FileManager.default.createDirectory(at: h.folder, withIntermediateDirectories: true)
+        try Data("not json".utf8).write(to: h.url)
+        let m = h.model()
+        #expect(m.loadNotice != nil)
+        #expect(m.saveError == nil)
+        let backup = try #require(try FileManager.default.contentsOfDirectory(atPath: h.folder.path)
+            .first { $0.hasPrefix("data-backup-") })
+        #expect(try String(contentsOf: h.folder.appending(path: backup), encoding: .utf8) == "not json")
+    }
+
+    @Test func unreadableFileThatCannotMoveIsNotOverwritten() throws {
+        try FileManager.default.createDirectory(at: h.folder, withIntermediateDirectories: true)
+        try Data("not json".utf8).write(to: h.url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: h.folder.path)
+        let m = h.model()
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: h.folder.path)
+        m.start()
+        #expect(m.saveError != nil)
+        #expect(try String(contentsOf: h.url, encoding: .utf8) == "not json")
+    }
+
+    @Test func failedSaveKeepsTimerRunning() throws {
+        try Data().write(to: h.folder)
+        let m = h.model()
+        m.start(); h.pass(10); m.tick(idleSeconds: 0)
+        #expect(m.saveError != nil)
+        #expect(m.state == .running)
+        #expect(m.elapsed == 10)
+    }
+}
+
+struct AwayTests {
+    let h = Harness()
+
+    func idleFor(_ m: TimerModel, _ seconds: TimeInterval) {
+        h.pass(seconds)
+        m.tick(idleSeconds: seconds)
+    }
+
+    @Test func idlePauseIsBackdated() {
+        let m = h.model()
+        m.start(); h.pass(100)
+        idleFor(m, 299)
+        #expect(m.state == .running)
+        h.pass(1); m.tick(idleSeconds: 300)
+        #expect(m.state == .paused)
+        #expect(m.elapsed == 100)
+        #expect(m.awayGap == nil)
+    }
+
+    @Test func returningResumesAndOffersGap() {
+        let m = h.model()
+        m.start(); h.pass(100)
+        idleFor(m, 300)
+        h.pass(60); m.tick(idleSeconds: 359.8)
+        #expect(m.state == .paused)
+        h.pass(60); m.tick(idleSeconds: 0)
+        #expect(m.state == .running)
+        #expect(m.awayGap?.duration == 420)
+        #expect(m.elapsed == 100)
+        m.addBackAwayTime()
+        #expect(m.elapsed == 520)
+        #expect(m.awayGap == nil)
+        m.addBackAwayTime()
+        #expect(m.elapsed == 520)
+    }
+
+    @Test func lockDuringIdlePauseStopsAutoResume() {
+        let m = h.model()
+        m.start(); h.pass(100)
+        idleFor(m, 300)
+        h.pass(100); m.systemPaused()
+        h.pass(5000); m.systemPaused(); m.tick(idleSeconds: 0)
+        #expect(m.state == .paused)
+        #expect(m.awayGap?.duration == 400)
+    }
+
+    @Test func lockWhileRunningStaysPaused() {
+        let m = h.model()
+        m.start(); h.pass(100); m.systemPaused()
+        h.pass(50); m.tick(idleSeconds: 0)
+        #expect(m.state == .paused)
+        #expect(m.elapsed == 100)
+        #expect(m.awayGap == nil)
+    }
+
+    @Test func manualPauseNeverResumes() {
+        let m = h.model()
+        m.start(); h.pass(100)
+        idleFor(m, 300)
+        m.resume(); h.pass(5); m.pause()
+        idleFor(m, 600); h.pass(1); m.tick(idleSeconds: 0)
+        #expect(m.state == .paused)
+        #expect(m.elapsed == 105)
+    }
+
+    @Test func idleBeforeIntervalStartNeverOverlaps() {
+        let m = h.model()
+        m.start(); h.pass(100); m.pause(); m.resume()
+        h.pass(300); m.tick(idleSeconds: 350)
+        #expect(m.elapsed == 100)
+        h.pass(10); m.tick(idleSeconds: 0)
+        #expect(m.awayGap?.duration == 310)
+        m.addBackAwayTime()
+        #expect(m.elapsed == 410)
+    }
+
+    @Test func finishDropsOffer() {
+        let m = h.model()
+        m.start(); h.pass(100)
+        idleFor(m, 300)
+        h.pass(10); m.tick(idleSeconds: 0)
+        m.finish()
+        #expect(m.awayGap == nil)
+        #expect(m.today == 100)
+    }
+}
+
+struct EditingTests {
+    let h = Harness()
+
+    @Test func shorteningSpansIntervals() {
+        let m = h.model()
+        m.start(); h.pass(600); m.pause(); h.pass(100)
+        m.resume(); h.pass(600); m.finish()
+        let id = m.recentSessions[0].id
+        m.setDuration(900, of: id)
+        #expect(m.recentSessions[0].duration == 900)
+        #expect(m.data.intervals.count == 2)
+        m.setDuration(300, of: id)
+        #expect(m.recentSessions[0].duration == 300)
+        #expect(m.data.intervals.count == 1)
+        #expect(m.today == 300)
+    }
+
+    @Test func lengtheningStopsAtNextSessionOrNow() {
+        let m = h.model()
+        h.session(m, 600); h.pass(120); h.session(m, 60)
+        h.pass(30); m.tick(idleSeconds: 0)
+        let first = m.recentSessions[1], second = m.recentSessions[0]
+        m.setDuration(9999, of: first.id)
+        m.setDuration(9999, of: second.id)
+        #expect(m.recentSessions.map(\.duration) == [90, 720])
+    }
+
+    @Test func deletingAndMovingUpdatesTotals() {
+        let m = h.model()
+        m.addSubject("Algorithms")
+        h.session(m, 600); h.session(m, 60)
+        m.deleteSession(m.recentSessions[1].id)
+        #expect(m.today == 60)
+        m.setSubject(m.data.subjects[1].id, of: m.recentSessions[0].id)
+        #expect(m.thisWeekBySubject.map(\.subject.name) == ["Algorithms"])
+    }
+
+    @Test func listCoversSevenDays() {
+        let m = h.model()
+        h.session(m, 60); h.pass(8 * 24 * 3600); h.session(m, 30)
+        #expect(m.recentSessions.map(\.duration) == [30])
+    }
+}
+
+struct SubjectTests {
+    let h = Harness()
+
+    @Test func namesAreUniqueAndArchivedOnesReturn() {
+        let m = h.model()
+        #expect(!m.addSubject("  "))
+        #expect(m.addSubject(" Databases "))
+        #expect(!m.addSubject("databases"))
+        let id = m.data.subjects[1].id
+        #expect(!m.renameSubject(id, to: "General"))
+        m.archiveSubject(id)
+        #expect(m.activeSubjects.map(\.name) == ["General"])
+        #expect(m.addSubject("Databases"))
+        #expect(m.activeSubjects.last?.id == id)
+    }
+
+    @Test func subjectInUseOrLastCannotBeArchived() {
+        let m = h.model()
+        let general = m.data.subjects[0].id
+        #expect(!m.canArchive(general))
+        m.addSubject("Databases")
+        m.start()
+        #expect(!m.canArchive(general))
+        m.finish()
+        m.archiveSubject(general)
+        #expect(m.data.lastSubjectID == m.data.subjects[1].id)
+    }
+}
