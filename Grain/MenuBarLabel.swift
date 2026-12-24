@@ -8,12 +8,16 @@ struct MenuBarLabel: View {
     }
 
     // MenuBarExtra ignores font modifiers on text, so digits would shift as they change.
-    // A template image keeps them fixed-width and still follows the menu bar color.
+    // An image keeps them fixed-width. Template images can't show the colored dot, so the
+    // running image uses labelColor, which resolves against the menu bar when drawn.
     static func image(state: TimerModel.State, elapsed: TimeInterval) -> NSImage {
         let time = DurationFormat.clock(elapsed)
         let text = NSAttributedString(
             string: state == .none ? "" : time,
-            attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium)])
+            attributes: [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium),
+                .foregroundColor: NSColor.labelColor,
+            ])
         let textSize = text.size()
         let height: CGFloat = 18
         let markWidth: CGFloat = 9
@@ -21,13 +25,14 @@ struct MenuBarLabel: View {
         let size = NSSize(width: ceil(markWidth + gap + textSize.width), height: height)
 
         let image = NSImage(size: size, flipped: false) { _ in
-            NSColor.black.set()
+            NSColor.labelColor.set()
             switch state {
             case .none:
                 let ring = NSBezierPath(ovalIn: NSRect(x: 1, y: 5.5, width: 7, height: 7))
                 ring.lineWidth = 1.5
                 ring.stroke()
             case .running:
+                NSColor.systemOrange.setFill()
                 NSBezierPath(ovalIn: NSRect(x: 1, y: 5.5, width: 7, height: 7)).fill()
             case .paused:
                 NSBezierPath(rect: NSRect(x: 1, y: 5, width: 2.5, height: 8)).fill()
@@ -36,7 +41,7 @@ struct MenuBarLabel: View {
             text.draw(at: NSPoint(x: markWidth + gap, y: (height - textSize.height) / 2))
             return true
         }
-        image.isTemplate = true
+        image.isTemplate = state != .running
         image.accessibilityDescription = switch state {
         case .none: "Grain, no session"
         case .running: "Grain, running, \(time)"
