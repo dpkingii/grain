@@ -2,22 +2,33 @@ import SwiftUI
 
 struct SessionsView: View {
     let model: TimerModel
+    @State private var weekOffset = 0
     @State private var deleting: SessionSummary?
 
     var body: some View {
-        let sessions = model.finishedSessions.filter { $0.end > model.now.addingTimeInterval(-7 * 24 * 3600) }
+        let week = model.week(weekOffset)
+        let sessions = model.sessions(startingIn: week)
         Form {
-            if model.thisWeek >= 1 {
-                Section("This week") {
-                    ForEach(model.thisWeekBySubject, id: \.subject.id) { item in
-                        LabeledContent(item.subject.name) {
+            if !model.data.intervals.isEmpty {
+                Section {
+                    weekHeader(week)
+                    WeekChart(model: model, week: week)
+                    ForEach(model.totalsBySubject(in: week), id: \.subject.id) { item in
+                        LabeledContent {
                             Text(DurationFormat.short(item.duration)).monospacedDigit()
+                        } label: {
+                            HStack(spacing: 8) {
+                                Circle()
+                                    .fill(SubjectColor.color(for: item.subject, in: model.data.subjects))
+                                    .frame(width: 9, height: 9)
+                                Text(item.subject.name)
+                            }
                         }
                     }
                 }
             }
             if !sessions.isEmpty {
-                Section("Last 7 days") {
+                Section("Sessions") {
                     ForEach(sessions) { session in
                         SessionRow(model: model, session: session) { deleting = session }
                     }
@@ -26,10 +37,10 @@ struct SessionsView: View {
         }
         .formStyle(.grouped)
         .overlay {
-            if sessions.isEmpty, model.thisWeek < 1 {
+            if model.data.intervals.isEmpty {
                 ContentUnavailableView(
                     "No sessions yet", systemImage: "timer",
-                    description: Text("Finished sessions from the last 7 days appear here."))
+                    description: Text("Start the timer, and your study time appears here."))
             }
         }
         .frame(minWidth: 460, minHeight: 280)
@@ -41,6 +52,30 @@ struct SessionsView: View {
             Button("Delete", role: .destructive) { model.deleteSession(session.id) }
         } message: { session in
             Text("\(DurationFormat.short(session.duration)) of \(model.subjectName(session.subjectID)) will be removed from your totals. This can't be undone.")
+        }
+    }
+
+    private func weekHeader(_ week: DateInterval) -> some View {
+        HStack(spacing: 12) {
+            Text(title(of: week)).fontWeight(.semibold)
+            Text(DurationFormat.short(model.total(in: week))).foregroundStyle(.secondary).monospacedDigit()
+            Spacer()
+            Button("Previous week", systemImage: "chevron.left") { weekOffset -= 1 }
+                .disabled(!model.hasHistory(before: week.start))
+            Button("Next week", systemImage: "chevron.right") { weekOffset += 1 }
+                .disabled(weekOffset == 0)
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
+    }
+
+    private func title(of week: DateInterval) -> String {
+        switch weekOffset {
+        case 0: return "This week"
+        case -1: return "Last week"
+        default:
+            let lastDay = week.end.addingTimeInterval(-1)
+            return (week.start..<lastDay).formatted(.interval.month().day().year())
         }
     }
 }

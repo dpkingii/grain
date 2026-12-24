@@ -62,7 +62,7 @@ struct GrainApp: App {
         Window("Sessions", id: "sessions") {
             SessionsView(model: delegate.model).preferredColorScheme(.dark)
         }
-        .defaultSize(width: 520, height: 420)
+        .defaultSize(width: 520, height: 600)
 
         Window("Grain Settings", id: "settings") {
             SettingsView(model: delegate.model).preferredColorScheme(.dark)
