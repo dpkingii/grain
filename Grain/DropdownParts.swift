@@ -115,6 +115,7 @@ struct AwayRow: View {
 
 struct TotalsLine: View {
     let model: TimerModel
+    var separator = " · "
     @AppStorage(Preferences.totalsKey) private var totalsDisplay = TotalsDisplay.today
 
     var body: some View {
@@ -131,7 +132,7 @@ struct TotalsLine: View {
         return switch totalsDisplay {
         case .today: today
         case .week: week
-        case .both: "\(today) · \(week)"
+        case .both: today + separator + week
         case .nothing: nil
         }
     }
