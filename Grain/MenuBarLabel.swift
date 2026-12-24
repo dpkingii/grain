@@ -21,7 +21,7 @@ struct MenuBarLabel: View {
             ])
         let textSize = text.size()
         let height: CGFloat = 18
-        let markWidth: CGFloat = 9
+        let markWidth: CGFloat = state == .none ? 16 : 9
         let gap: CGFloat = state == .none ? 0 : 5
         let size = NSSize(width: ceil(markWidth + gap + textSize.width), height: height)
 
@@ -29,9 +29,15 @@ struct MenuBarLabel: View {
             NSColor.labelColor.set()
             switch state {
             case .none:
-                let ring = NSBezierPath(ovalIn: NSRect(x: 1, y: 5.5, width: 7, height: 7))
-                ring.lineWidth = 1.5
+                let center = NSPoint(x: 7.5, y: height / 2)
+                let radius: CGFloat = 6.5
+                let ring = NSBezierPath()
+                ring.lineWidth = 2
+                ring.lineCapStyle = .round
+                ring.appendArc(withCenter: center, radius: radius, startAngle: 7, endAngle: 83, clockwise: true)
                 ring.stroke()
+                let offset = radius * cos(.pi / 4)
+                NSBezierPath(ovalIn: NSRect(x: center.x + offset - 2.5, y: center.y + offset - 2.5, width: 5, height: 5)).fill()
             case .running:
                 dot.setFill()
                 NSBezierPath(ovalIn: NSRect(x: 1, y: 5.5, width: 7, height: 7)).fill()
