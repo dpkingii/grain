@@ -46,6 +46,7 @@ struct SessionSummary: Identifiable, Equatable {
 enum DurationFormat {
     static func clock(_ seconds: TimeInterval) -> String {
         let total = Int(max(0, seconds))
+        if total < 3600 { return String(format: "%d:%02d", total / 60, total % 60) }
         return String(format: "%d:%02d:%02d", total / 3600, total / 60 % 60, total % 60)
     }
 

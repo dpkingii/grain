@@ -46,6 +46,12 @@ struct TimerTests {
         #expect(m.today == 90)
     }
 
+    @Test func clockShowsHoursOnlyWhenNeeded() {
+        #expect(DurationFormat.clock(0) == "0:00")
+        #expect(DurationFormat.clock(3599) == "59:59")
+        #expect(DurationFormat.clock(3600) == "1:00:00")
+    }
+
     @Test func midnightSplitsTotals() {
         let m = h.model()
         h.now = h.calendar.date(from: DateComponents(year: 2026, month: 12, day: 23, hour: 23, minute: 50))!
