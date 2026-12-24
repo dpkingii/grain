@@ -4,6 +4,7 @@ struct SessionsView: View {
     let model: TimerModel
     @State private var weekOffset = 0
     @State private var deleting: SessionSummary?
+    @State private var adding = false
 
     var body: some View {
         let week = model.week(weekOffset)
@@ -40,10 +41,17 @@ struct SessionsView: View {
             if model.data.intervals.isEmpty {
                 ContentUnavailableView(
                     "No sessions yet", systemImage: "timer",
-                    description: Text("Start the timer, and your study time appears here."))
+                    description: Text("Start the timer or add a session, and your study time appears here."))
             }
         }
         .frame(minWidth: 460, minHeight: 280)
+        .toolbar {
+            Button("Add Session", systemImage: "plus") { adding = true }
+                .help("Add a session by hand")
+        }
+        .sheet(isPresented: $adding) {
+            AddSessionView(model: model, before: week.end) { weekOffset = model.weekOffset(of: $0) }
+        }
         .confirmationDialog(
             "Delete this session?",
             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
@@ -120,6 +128,22 @@ private struct SessionRow: View {
     }
 }
 
+struct DurationFields: View {
+    @Binding var hours: Int
+    @Binding var minutes: Int
+
+    var body: some View {
+        HStack {
+            TextField("Hours", value: $hours, format: .number).frame(width: 44)
+            Text("h")
+            TextField("Minutes", value: $minutes, format: .number).frame(width: 44)
+            Text("m")
+        }
+        .labelsHidden()
+        .textFieldStyle(.roundedBorder)
+    }
+}
+
 private struct DurationEditor: View {
     let model: TimerModel
     let session: SessionSummary
@@ -143,13 +167,7 @@ private struct DurationEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                TextField("Hours", value: $hours, format: .number).frame(width: 44)
-                Text("h")
-                TextField("Minutes", value: $minutes, format: .number).frame(width: 44)
-                Text("m")
-            }
-            .textFieldStyle(.roundedBorder)
+            DurationFields(hours: $hours, minutes: $minutes)
             Text("Up to \(DurationFormat.short(longest)), so it doesn't overlap the next session.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
