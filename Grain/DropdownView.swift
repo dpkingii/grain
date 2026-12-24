@@ -3,6 +3,7 @@ import SwiftUI
 struct DropdownView: View {
     let model: TimerModel
     @Environment(\.openWindow) private var openWindow
+    @AppStorage(Preferences.totalsKey) private var totalsDisplay = TotalsDisplay.today
 
     var body: some View {
         VStack(spacing: 20) {
@@ -35,9 +36,11 @@ struct DropdownView: View {
                 }
             }
 
-            Text("\(DurationFormat.short(model.today)) today · \(DurationFormat.short(model.thisWeek)) this week")
-                .font(.system(size: 12).monospacedDigit())
-                .foregroundStyle(.secondary)
+            if let totals {
+                Text(totals)
+                    .font(.system(size: 12).monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
 
             ForEach([model.saveError, model.loadNotice].compactMap { $0 }, id: \.self) { message in
                 Text(message)
@@ -62,6 +65,17 @@ struct DropdownView: View {
             .padding(12)
         }
         .preferredColorScheme(.dark)
+    }
+
+    private var totals: String? {
+        let today = "\(DurationFormat.short(model.today)) today"
+        let week = "\(DurationFormat.short(model.thisWeek)) this week"
+        return switch totalsDisplay {
+        case .today: today
+        case .week: week
+        case .both: "\(today) · \(week)"
+        case .nothing: nil
+        }
     }
 
     private var primaryTitle: String {

@@ -5,7 +5,15 @@ extension KeyboardShortcuts.Name {
     static let toggleTimer = Self("toggleTimer", default: .init(.s, modifiers: [.control, .option]))
 }
 
+enum TotalsDisplay: String, CaseIterable {
+    case today = "Today"
+    case week = "This week"
+    case both = "Both"
+    case nothing = "Nothing"
+}
+
 enum Preferences {
+    static let totalsKey = "totalsDisplay"
     static let idleLimitKey = "idleLimitMinutes"
     static let defaultIdleLimit = 5
 
