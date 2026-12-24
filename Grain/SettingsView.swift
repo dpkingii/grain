@@ -13,12 +13,19 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            Section("View") {
+                HStack(alignment: .bottom, spacing: 0) {
+                    ForEach(ViewStyle.allCases, id: \.self) { style in
+                        ViewStyleOption(style: style, isSelected: viewStyle == style) { viewStyle = style }
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                .padding(.vertical, 6)
+            }
+
             Section {
                 KeyboardShortcuts.Recorder("Start or pause", name: .toggleTimer)
                 Stepper("Pause after \(idleLimit) min without input", value: $idleLimit, in: 1...60)
-                Picker("View", selection: $viewStyle) {
-                    ForEach(ViewStyle.allCases, id: \.self) { Text($0.rawValue) }
-                }
                 if viewStyle != .classic {
                     Picker("Total below timer", selection: $totalsDisplay) {
                         ForEach(TotalsDisplay.allCases, id: \.self) { Text($0.rawValue) }
@@ -42,7 +49,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 400, height: 420)
+        .frame(width: 420, height: 600)
         .onAppear { launchAtLogin = SMAppService.mainApp.status == .enabled }
     }
 
@@ -63,6 +70,35 @@ struct SettingsView: View {
             loginError = error.localizedDescription
         }
         launchAtLogin = SMAppService.mainApp.status == .enabled
+    }
+}
+
+private struct ViewStyleOption: View {
+    let style: ViewStyle
+    let isSelected: Bool
+    let select: () -> Void
+
+    var body: some View {
+        Button(action: select) {
+            VStack(spacing: 8) {
+                Image("View\(style.rawValue)")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: style == .classic ? 104 : 96)
+                    .padding(3)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10)
+                            .strokeBorder(isSelected ? Color.accentColor : .clear, lineWidth: 2.5)
+                    }
+                Text(style.rawValue)
+                    .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                    .foregroundStyle(isSelected ? .primary : .secondary)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(style.rawValue)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
