@@ -264,6 +264,71 @@ struct EditingTests {
     }
 }
 
+struct AddingTests {
+    let h = Harness()
+
+    func added(_ m: TimerModel, _ start: Date, _ duration: TimeInterval) -> TimerModel.AddProblem? {
+        switch m.slot(start: start, duration: duration) {
+        case .success(let slot):
+            m.addSession(subjectID: m.data.lastSubjectID, in: slot)
+            return nil
+        case .failure(let problem):
+            return problem
+        }
+    }
+
+    @Test func addsPastTimeToTotals() {
+        let m = h.model()
+        #expect(added(m, h.now - 7200, 3600) == nil)
+        #expect(m.today == 3600)
+        #expect(m.finishedSessions.map(\.duration) == [3600])
+        #expect(m.state == .none)
+    }
+
+    @Test func refusesOverlapsAndFuture() {
+        let m = h.model()
+        let start = h.now
+        h.session(m, 3600); h.pass(3600); m.start(); h.pass(600); m.tick(idleSeconds: 0)
+        #expect(added(m, start + 1800, 3600) == .overlap)
+        #expect(added(m, start - 600, 7200) == .overlap)
+        #expect(added(m, start + 7200, 600) == .overlap)
+        #expect(added(m, h.now, 600) == .future)
+        #expect(added(m, start + 3600, 3600) == nil)
+    }
+
+    @Test func trimsOverlapsUnderAMinute() {
+        let m = h.model()
+        let start = h.now
+        h.session(m, 3637); h.pass(3600); m.tick(idleSeconds: 0)
+        #expect(added(m, start + 3600, 600) == nil)
+        #expect(m.finishedSessions[0].duration == 563)
+    }
+
+    @Test func suggestsLatestFreeHour() {
+        let m = h.model()
+        let start = h.now
+        h.session(m, 3600); h.pass(1800); m.start(); h.pass(600); m.tick(idleSeconds: 0)
+        #expect(m.latestFreeStart(duration: 3600, before: h.now) == start - 3600)
+        #expect(m.latestFreeStart(duration: 1800, before: h.now) == start + 3600)
+    }
+
+    @Test func addingOverAwayTimeDropsAddBack() {
+        let m = h.model()
+        m.start(); h.pass(100)
+        h.pass(300); m.tick(idleSeconds: 300)
+        h.pass(600); m.tick(idleSeconds: 0)
+        let gap = m.awayGap!
+        #expect(added(m, gap.start, 300) == nil)
+        #expect(m.awayGap == nil)
+    }
+
+    @Test func findsWeekOfDate() {
+        let m = h.model()
+        #expect(m.weekOffset(of: h.now) == 0)
+        #expect(m.weekOffset(of: h.now - 14 * 24 * 3600) == -2)
+    }
+}
+
 struct HistoryTests {
     let h = Harness()
 

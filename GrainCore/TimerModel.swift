@@ -208,6 +208,11 @@ final class TimerModel {
         return calendar.dateInterval(of: .weekOfYear, for: date)!
     }
 
+    func weekOffset(of date: Date) -> Int {
+        let start = calendar.dateInterval(of: .weekOfYear, for: date)!.start
+        return calendar.dateComponents([.weekOfYear], from: week(0).start, to: start).weekOfYear!
+    }
+
     func days(in week: DateInterval) -> [DateInterval] {
         (0..<7).map { day in
             calendar.dateInterval(of: .day, for: calendar.date(byAdding: .day, value: day, to: week.start)!)!
@@ -284,6 +289,49 @@ final class TimerModel {
         for index in data.intervals.indices where data.intervals[index].sessionID == id {
             data.intervals[index].subjectID = subjectID
         }
+        save()
+    }
+
+    enum AddProblem: String, Error {
+        case overlap = "This overlaps a session you already have."
+        case future = "This ends in the future."
+    }
+
+    /// The time a new session would cover. Pickers only go down to minutes, so overlaps
+    /// of less than a minute are trimmed instead of refused.
+    func slot(start: Date, duration: TimeInterval) -> Result<DateInterval, AddProblem> {
+        var start = start
+        var end = start.addingTimeInterval(duration)
+        if end.timeIntervalSince(now) >= 60 { return .failure(.future) }
+        end = min(end, now)
+        for interval in data.intervals {
+            let intervalEnd = interval.end ?? now
+            guard interval.start < end, intervalEnd > start else { continue }
+            if intervalEnd.timeIntervalSince(start) < 60 {
+                start = intervalEnd
+            } else if end.timeIntervalSince(interval.start) < 60 {
+                end = interval.start
+            } else {
+                return .failure(.overlap)
+            }
+        }
+        return start < end ? .success(DateInterval(start: start, end: end)) : .failure(.overlap)
+    }
+
+    func latestFreeStart(duration: TimeInterval, before limit: Date) -> Date {
+        var end = min(limit, now)
+        for interval in data.intervals.sorted(by: { ($0.end ?? now) > ($1.end ?? now) })
+        where interval.start < end && (interval.end ?? now) > end.addingTimeInterval(-duration) {
+            end = interval.start
+        }
+        return end.addingTimeInterval(-duration)
+    }
+
+    func addSession(subjectID: UUID, in slot: DateInterval) {
+        data.intervals.append(Interval(
+            sessionID: UUID(), subjectID: subjectID, start: slot.start, end: slot.end))
+        // Otherwise "Add back" could count the same time twice.
+        if let gap = awayGap, gap.start < slot.end, gap.end > slot.start { awayGap = nil }
         save()
     }
 
