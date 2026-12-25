@@ -1,5 +1,3 @@
-<img src="Grain/Assets.xcassets/AppIcon.appiconset/icon_256.png" alt="Grain app icon" width="96">
-
 # Grain
 
 A study stopwatch that lives in your Mac's menu bar.
