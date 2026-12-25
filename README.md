@@ -32,3 +32,7 @@ cp -R build/Build/Products/Release/Grain.app /Applications/
 ```
 
 Built with SwiftUI and [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts).
+
+## License
+
+[MIT](LICENSE)
